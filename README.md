@@ -6,6 +6,8 @@ The workstation inference UI, ONNX dataset router, manual dataset override, and
 automatic large-image tiling are documented in
 [`inference_bundle/WORKSTATION_UI.md`](inference_bundle/WORKSTATION_UI.md).
 
+The public `model_cfg/` directory is an index of experiment variants. Full YAML model definitions are kept in a private archive and are not included in this repository.
+
 Nền thực nghiệm dùng YOLOv8n-P2 với YAML `yolov8n_p2_levir_baseline.yaml`,
 `Detect` chuẩn và pretrained transfer qua `model.load(..., smart_transfer=True)`:
 3,352,396 tham số và 358 tensor transfer. Toàn bộ ASRM case chỉ thêm module/layer

@@ -37,3 +37,7 @@ packages/
 !yolo_data/README.md
 !runs/.gitkeep
 !results/.gitkeep
+
+# Keep private model definitions out of the public repository
+/model_cfg/*.yaml
+/model_cfg/*.yml
