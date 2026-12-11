@@ -1,4 +1,4 @@
-# LEVIR-Ship: YOLOv8-P2 baseline vs Adaptive-SRM variants
+# Lightweight Small Object Detection: LEVIR-Ship YOLOv8-P2 and Adaptive-SRM Variants
 
 The Jetson Orin FastAPI inference service and workstation deployment script are
 documented in [`inference_bundle/jetson_api/README.md`](inference_bundle/jetson_api/README.md).
