@@ -1,12 +1,96 @@
 # Lightweight Small Object Detection: LEVIR-Ship YOLOv8-P2 and Adaptive-SRM Variants
 
-The Jetson Orin FastAPI inference service and workstation deployment script are
-documented in [`inference_bundle/jetson_api/README.md`](inference_bundle/jetson_api/README.md).
-The workstation inference UI, ONNX dataset router, manual dataset override, and
-automatic large-image tiling are documented in
-[`inference_bundle/WORKSTATION_UI.md`](inference_bundle/WORKSTATION_UI.md).
+This repository brings together research code for lightweight small-object
+detection and a deployment prototype for running trained detectors through a
+web app. The experiments use YOLOv8n-P2 as a compact baseline and explore
+feature-enhancement modules for small or low-contrast targets, including
+appearance cues, SRM/Adaptive-SRM guidance, attention, and feature-fusion
+variants. The goal is to study the accuracy–complexity trade-off; this repo is
+an experimental project, not a claim that every listed variant improves every
+dataset.
 
-The public `model_cfg/` directory is an index of experiment variants. Full YAML model definitions are kept in a private archive and are not included in this repository.
+## Research and experiment workflow
+
+The training side focuses on defining and comparing YOLO model variants under
+documented dataset splits, seeds, and training settings. The main workflow is:
+
+1. Prepare the dataset in YOLO format and preserve the split manifest.
+2. Select a baseline or feature-enhancement architecture from the experiment
+   index and initialize compatible weights from `yolov8n.pt`.
+3. Train each model/seed run and retain its configuration, logs, and
+   checkpoints in the run output directory.
+4. Evaluate validation and test splits, then aggregate per-seed metrics for
+   comparisons. TinyPerson evaluation must follow its benchmark's image/window
+   and merge protocol; its numbers should not be mixed with unmerged-window
+   results.
+
+The research code and model index are separate from the demo app: the app loads
+the configured deployment checkpoints and is intended for interactive
+inference, not for training or official dataset evaluation.
+
+## Repository map
+
+| Path | Purpose |
+|---|---|
+| `ultralytics/` | Project-local Ultralytics implementation with custom model components. |
+| `model_cfg/` | Public index and notes for architecture variants; see its README for module details. |
+| `prepare_yolo_data.py`, `run_experiment.py` | Dataset preparation and training-run orchestration. |
+| `collect_results.py` | Collect per-run results and aggregate metrics across seeds. |
+| `inference_bundle/` | Workstation UI, router, inference gateway, and Jetson API deployment files. |
+| `results/`, `runs/` | Result/run locations; large datasets and deployment weights are not distributed here. |
+
+The public `model_cfg/` directory is an index of experiment variants. Full YAML
+model definitions, trained checkpoints, datasets, and API credentials are kept
+outside this repository unless explicitly listed as public artifacts.
+
+## Inference Studio app
+
+Inference Studio is a browser-based interface for interactive detection on
+LEVIR-Ship, Varroa, and TinyPerson. It displays the uploaded image beside the
+detection result, offers model precision and inference settings, and reports
+model/runtime and resource metrics. A local ONNX dataset router can suggest
+which dataset model to use; the dataset selector remains available as a manual
+override. The configured detector is chosen for the selected dataset.
+
+The app is split into two parts in the Jetson deployment: the workstation
+serves the HTML/CSS/JavaScript frontend and FastAPI gateway, while the Jetson
+runs the detector API and GPU inference. The same UI can also be run in local
+inference mode when its checkpoints and runtime are available on the host.
+
+### App request flow
+
+```text
+Browser: upload image and settings
+        ↓
+Workstation UI + FastAPI gateway
+        ├── ONNX router (CPU): suggests a dataset
+        ├── User may override the dataset; gateway selects its configured model
+        └── Large image handling: split into overlapping tiles when applicable
+                    ↓ USB network
+Jetson FastAPI API: validates request and resolves checkpoint from manifest
+                    ↓
+Jetson GPU: preprocess → model inference → postprocess/NMS
+                    ↓
+Response: detections + annotated image + timing/resource metrics
+                    ↓
+Browser renders the result and detailed metrics
+```
+
+The router only makes a dataset suggestion; it does not select arbitrary
+checkpoint files. The Jetson API accepts checkpoint IDs from its manifest, so
+weights are not uploaded from the browser with each request. Images larger than
+the configured limit are tiled and detections are merged; TinyPerson uses its
+configured tiled-inference behavior. The Jetson API currently documents FP32
+and FP16 support. See the deployment guides for the active backend's exact
+precision options and setup:
+
+- [Workstation UI and router](inference_bundle/WORKSTATION_UI.md)
+- [Jetson Orin inference API](inference_bundle/jetson_api/README.md)
+
+<p align="center">
+  <img src="docs/images/Inference_studio_1.png" alt="Inference Studio: image upload, detection result, and runtime/resource summary" width="49%">
+  <img src="docs/images/inference_studio_2.png" alt="Inference Studio: detailed preprocessing, model, and pipeline metrics" width="49%">
+</p>
 
 Nền thực nghiệm dùng YOLOv8n-P2 với YAML `yolov8n_p2_levir_baseline.yaml`,
 `Detect` chuẩn và pretrained transfer qua `model.load(..., smart_transfer=True)`:
