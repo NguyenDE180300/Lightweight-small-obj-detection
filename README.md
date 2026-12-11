@@ -92,153 +92,178 @@ precision options and setup:
   <img src="docs/images/inference_studio_2.png" alt="Inference Studio: detailed preprocessing, model, and pipeline metrics" width="49%">
 </p>
 
-Nền thực nghiệm dùng YOLOv8n-P2 với YAML `yolov8n_p2_levir_baseline.yaml`,
-`Detect` chuẩn và pretrained transfer qua `model.load(..., smart_transfer=True)`:
-3,352,396 tham số và 358 tensor transfer. Toàn bộ ASRM case chỉ thêm module/layer
-routing trên cùng nền này.
+The experimental baseline is YOLOv8n-P2, defined by
+`yolov8n_p2_levir_baseline.yaml`, with the standard `Detect` head and pretrained
+weight transfer through `model.load(..., smart_transfer=True)`. It contains
+3,352,396 parameters, with 358 tensors transferred. The ASRM experiments add
+modules or routing layers to this shared baseline.
 
-> **Naming policy:** YAML và tên experiment công khai dùng tiền tố `baseline_` hoặc
-> tên module/mục tiêu kỹ thuật; không dùng tên cá nhân hoặc tên repository bên ngoài.
+> **Naming policy:** Public YAML and experiment names use the `baseline_` prefix
+> or describe the module/technical objective. They do not use personal names or
+> names of unrelated repositories.
 
-Code training độc lập cho phía YOLO, chạy song song với `Levir_ship_training/` (phía
-mmdet). Dùng bản Ultralytics local đóng gói sẵn trong `ultralytics/` (dựa trên
-`YOLO_custom_org`, vanilla v8.4.67 + các module ASRM ở `model_cfg/README.md`), không
-`pip install ultralytics` để tránh đè lên bản đã có sẵn trong môi trường đích.
+The YOLO training code is independent of, and runs alongside,
+`Levir_ship_training/` (the mmdetection project). It uses the bundled local
+Ultralytics implementation in `ultralytics/`, based on `YOLO_custom_org`,
+vanilla v8.4.67, and the ASRM modules documented in `model_cfg/README.md`. Avoid
+running `pip install ultralytics` in the target environment, as that could
+overwrite the project-local implementation.
 
-> **Augmentation policy (từ 08/09/2026):** mọi run mới qua `run_experiment.py`
-> đều dùng `mosaic=0.0`. Các run lịch sử vẫn giữ nguyên augmentation đã dùng khi
-> train, vì vậy không được gộp trực tiếp với nhóm no-mosaic nếu mục tiêu là ablation
-> augmentation công bằng. Case `baseline_gap_factorized_k15_nomosaic` giữ như một tên
-> explicit để truy vết baseline no-mosaic đầu tiên.
+> **Augmentation policy (effective 2026-09-08):** New runs launched through
+> `run_experiment.py` use `mosaic=0.0`. Historical runs retain the augmentation
+> settings used during their original training and should not be directly pooled
+> with the no-mosaic group for a controlled augmentation ablation. The explicit
+> name `baseline_gap_factorized_k15_nomosaic` is retained to identify the first
+> no-mosaic baseline.
 
-Ma trận 10 case × 3 seed (42/43/44), cùng data/epoch/batch/image-size/pretrained/scale
-('n') để so sánh công bằng:
+The documented experiment matrix uses 10 cases × 3 seeds (42/43/44), with the
+same data, epochs, batch size, image size, pretrained initialization, and model
+scale (`n`) for a fair comparison. Core architecture cases include:
 
-| Case | Kiến trúc |
+| Case | Architecture |
 |---|---|
-| `baseline_p2` | YOLOv8-P2 gốc (`ultralytics/cfg/models/v8/yolov8-p2.yaml`), không đổi |
-| `p2_asrm_fusion` | Version 1: SRM residual gated vào **cả P2 và P3** (2 tap độc lập) |
-| `input_asrm_auxiliary` | Version 2: SRM trên ảnh gốc, attention phụ trợ, chỉ P2, không đổi detection path |
-| `input_asrm_guided_p2` | Version 3: SRM trên ảnh gốc, attention guide **cả P2 và P3** (train + eval) |
-| `asrm_candidate_sparse_refine_p2p3` | K4/K5/K8 candidates → P2/P3 detail + P4/P5 background prototypes → verifier → sparse refine P2/P3 |
+| `baseline_p2` | Unmodified YOLOv8-P2 (`ultralytics/cfg/models/v8/yolov8-p2.yaml`). |
+| `p2_asrm_fusion` | Version 1: gated SRM residuals are added to **both P2 and P3** through two independent taps. |
+| `input_asrm_auxiliary` | Version 2: SRM is computed from the original image and used as auxiliary attention at P2; the detection path is unchanged. |
+| `input_asrm_guided_p2` | Version 3: SRM from the original image guides **both P2 and P3** during training and evaluation. |
+| `asrm_candidate_sparse_refine_p2p3` | K4/K5/K8 candidates → P2/P3 detail and P4/P5 background prototypes → verifier → sparse refinement of P2/P3. |
 
-Chi tiết kiến trúc, tham số constructor, cách các module ảnh+level lấy ảnh gốc mà không
-cần wrapper Model: xem `model_cfg/README.md`.
+For architecture details, constructor parameters, and how image/feature-level
+modules access the original image without a Model wrapper, see
+`model_cfg/README.md`.
 
-## Chạy chung với Varroa trong 1 notebook
+## Joint Varroa experiment notebook
 
-`../ASRM_matrix_both_datasets.ipynb` (repo root) orchestrate cả project này và
-`../Varroa_asrm_training/` trong 1 lần chạy: tải code+data riêng của từng dataset từ
-đúng HF repo, prepare bằng script riêng, train 4 case × seed tuần tự cho từng dataset
-(giữ nguyên hyperparameter/split đã verify riêng), rồi `../combine_results.py` gộp 2
-CSV aggregate (gắn cột `dataset`) thành 1 DataFrame duy nhất — không gộp trị số mAP
-giữa 2 dataset, chỉ đặt cạnh nhau.
+`../ASRM_matrix_both_datasets.ipynb` (in the parent project directory)
+orchestrates this project and `../Varroa_asrm_training/` in one run. It retrieves
+each dataset's code and data from its corresponding Hugging Face repository,
+prepares each dataset with its own script, and trains four cases across seeds
+sequentially while preserving the separately verified hyperparameters and
+splits. Then `../combine_results.py` combines the two aggregate CSV files into a
+single DataFrame with a `dataset` column. It places dataset results side by side;
+it does not combine mAP values across datasets.
 
-## Setup baseline thống nhất
+## Shared baseline training setup
 
-`run_experiment.py` dùng `pretrained=yolov8n.pt`, `imgsz=512`, `batch=8`,
-`epochs=100`, `patience=20` và ba seed 42/43/44. Các case so sánh cùng
-transfer-learn, input size, batch, seed và **fixed data split**; khác biệt chủ đích
-là kiến trúc/loss của từng experiment.
+`run_experiment.py` uses `pretrained=yolov8n.pt`, `imgsz=512`, `batch=8`,
+`epochs=100`, `patience=20`, and seeds 42/43/44. Cases share transfer-learning
+setup, input size, batch size, seeds, and a **fixed data split**. The intended
+differences are the architecture and/or loss of each experiment.
 
-`prepare_yolo_data.py` sort 3.896 crop stem, dùng `random.Random(42).shuffle(stems)`,
-rồi cắt tuần tự train/val/test = **2320/788/788**. Split seed 42 là cố định và dùng
-chung cho cả ba training seed 42/43/44. Đây là random split theo crop nên vẫn có nguy
-cơ crop từ cùng scene xuất hiện ở nhiều split.
+`prepare_yolo_data.py` sorts 3,896 crop stems, shuffles them with
+`random.Random(42).shuffle(stems)`, and assigns them sequentially to train/val/test
+with counts of **2320/788/788**. The split generated with seed 42 is fixed and
+shared by training seeds 42/43/44. Because this is a random crop-level split,
+crops from the same source scene may still appear in more than one split.
 
-### Pretrained transfer của từng case
+### Pretrained weight transfer by case
 
-| Case | Transfer từ `yolov8n.pt` |
+| Case | Transfer from `yolov8n.pt` |
 |---|---|
-| `baseline_p2` | load trực tiếp theo key + shape; backbone giữ index `0..9` |
-| `p2_asrm_fusion` | load trực tiếp; module ASRM nằm sau backbone nên không dịch index |
-| `input_asrm_auxiliary` | remap backbone `model.i.* → model.(i+1).*` vì có `Identity@0` |
-| `input_asrm_guided_p2` | remap backbone `model.i.* → model.(i+1).*` vì có `Identity@0` |
-| `asrm_candidate_sparse_refine_p2p3` | remap backbone `model.i.* → model.(i+1).*` vì có `Identity@0` |
+| `baseline_p2` | Direct key-and-shape matching; backbone indices remain `0..9`. |
+| `p2_asrm_fusion` | Direct transfer; ASRM modules are placed after the backbone, so indices do not shift. |
+| `input_asrm_auxiliary` | Remap backbone keys from `model.i.*` to `model.(i+1).*` because of `Identity@0`. |
+| `input_asrm_guided_p2` | Remap backbone keys from `model.i.*` to `model.(i+1).*` because of `Identity@0`. |
+| `asrm_candidate_sparse_refine_p2p3` | Remap backbone keys from `model.i.*` to `model.(i+1).*` because of `Identity@0`. |
 
-Remap chỉ load tensor có key đích và shape trùng khớp, đồng thời báo lỗi nếu không
-transfer được tensor nào. Các layer P2/head/ASRM không tồn tại tương ứng trong
-`yolov8n.pt` vẫn dùng initialization riêng; tham số `--pretrained ''` mới là chế độ
+Remapping loads only tensors whose destination key and shape match, and raises
+an error if no tensors can be transferred. P2/head/ASRM layers without matching
+layers in `yolov8n.pt` use their own initialization. Set `--pretrained ''` to
 train from scratch.
 
-Kết luận benchmark nên dựa trên mean±std của ba seed trong
-`comparison_yolo_aggregate.csv`. `delta_bbox_mAP_mean` luôn lấy `baseline_p2` cùng
-fixed split làm mốc.
+Benchmark conclusions should use the mean ± standard deviation across the three
+seeds in `comparison_yolo_aggregate.csv`. `delta_bbox_mAP_mean` always uses
+`baseline_p2` on the same fixed split as its reference.
 
-## Luồng chạy (trong `Levir_ship_training_YOLO.ipynb`)
+## Training workflow (`Levir_ship_training_YOLO.ipynb`)
 
-1. Tải `code/Levir_ship_training_YOLO_code.zip` (chứa thư mục này) và
-   **`data/levir_ship_data.zip` đã có sẵn trên HF** — dùng lại đúng file data mmdet đang
-   dùng, không tải/nhân bản dữ liệu ảnh lần hai.
+1. Download `code/Levir_ship_training_YOLO_code.zip` (the project source) and
+   the existing **`data/levir_ship_data.zip` from Hugging Face**. Reuse the same
+   mmdetection data archive; do not download or duplicate the image files.
 2. `pip install -r requirements.txt`.
-3. `prepare_yolo_data.py` build layout `images/{train,val,test}` + `labels/{train,val,test}`
-   + `data.yaml` bằng **symlink** (không copy 863MB ảnh) từ `LevirShipData/All Images` +
-   `All Annotations`, dùng fixed random crop split seed 42; file
-   `split_manifest.json` lưu toàn bộ stem để kiểm tra.
-4. `run_experiment.py --case <case> --seed <seed> --data-yaml data.yaml --pretrained
-   yolov8n.pt ...` transfer-learn + train + test 1 (case, seed) qua
-   `ultralytics.YOLO(...).train()/.val(split="test")`, ghi `test_metrics.json` vào
+3. `prepare_yolo_data.py` builds `images/{train,val,test}` and
+   `labels/{train,val,test}` layouts plus `data.yaml` using **symlinks** to
+   `LevirShipData/All Images` and `All Annotations`; it does not copy the 863 MB
+   of images. It uses the fixed random crop split generated with seed 42 and
+   writes all stems to `split_manifest.json` for verification.
+4. Run `run_experiment.py --case <case> --seed <seed> --data-yaml data.yaml
+   --pretrained yolov8n.pt ...` to transfer weights, train, and test one
+   (case, seed) run via `ultralytics.YOLO(...).train()` and
+   `.val(split="test")`. The run writes `test_metrics.json` to
    `work_root/<case>/seed_<seed>/`.
-5. `collect_results.py --seeds 42 43 44` gom 12 run thành CSV thô + CSV tổng hợp
-   mean±std (`*_aggregate.csv`), có `delta_bbox_mAP_mean` so với `baseline_p2`.
+5. Run `collect_results.py --seeds 42 43 44` to collect the configured runs into
+   a raw CSV and an aggregate mean ± standard deviation CSV (`*_aggregate.csv`),
+   including `delta_bbox_mAP_mean` relative to `baseline_p2`.
 
-## Trạng thái đã kiểm chứng (trước khi đưa lên HF)
+## Verification status before publication to Hugging Face
 
-- `prepare_yolo_data.py` đã chạy trên bản data mirror local, ra đúng 2320/788/788 và
-  không trùng stem giữa split.
-- Cả 4 config đã chạy **thật** qua `ultralytics.YOLO(...).train()` + `.val(split="test")`
-  (CPU, 1 epoch, ảnh thật cỡ nhỏ) — dataloader đọc đúng label, loss/backward/checkpoint/
-  validate không lỗi cho cả baseline lẫn 3 biến thể ASRM.
-- Pretrained-weight transfer (`load_pretrained` trong `run_experiment.py`) đã test
-  riêng: so sánh trực tiếp giá trị tensor sau khi load với checkpoint `yolov8n.pt` gốc,
-  đúng cho cả 4 case — bao gồm 2 case cần remap index (`input_asrm_auxiliary`,
-  `input_asrm_guided_p2`, xem `model_cfg/README.md`).
-- `collect_results.py` đã test với dữ liệu tổng hợp 4 case × 3 seed, ra đúng CSV thô +
-  aggregate mean/std.
-- **Chưa train full-scale trên GPU** — đây là bước chuẩn bị pipeline, chưa phải kết quả
-  benchmark.
-- Input ASRM Auxiliary (Version 2) mới chỉ expose `last_attention_map` trên module —
-  chưa có auxiliary loss thật, nên trong ma trận này nó sẽ train giống hệt baseline (P2
-  không đổi); phần khác biệt tiềm năng nằm ở việc bạn tự thêm loss dùng attention map đó
-  sau này.
+- `prepare_yolo_data.py` was run on the local data mirror and produced the
+  expected 2320/788/788 split with no duplicate stems across splits.
+- All four configurations were exercised through
+  `ultralytics.YOLO(...).train()` and `.val(split="test")` on CPU for one epoch
+  using a small subset of real images. The dataloader read labels, and loss,
+  backpropagation, checkpointing, and validation completed for the baseline and
+  all three ASRM variants.
+- Pretrained transfer (`load_pretrained` in `run_experiment.py`) was tested by
+  directly comparing loaded tensor values with the original `yolov8n.pt`
+  checkpoint. Transfer was verified for all four cases, including the two that
+  require index remapping (`input_asrm_auxiliary` and `input_asrm_guided_p2`; see
+  `model_cfg/README.md`).
+- `collect_results.py` was tested on synthetic data for four cases × three
+  seeds and produced the expected raw and aggregate CSVs.
+- **Full-scale GPU training has not been completed.** These checks validate the
+  pipeline; they are not full-scale benchmark results.
+- Input ASRM Auxiliary (Version 2) currently only exposes `last_attention_map`
+  on the module; it does not yet implement an auxiliary loss. Therefore, in this
+  experiment matrix it trains identically to the baseline and does not change
+  P2. To test its potential effect, add a loss that uses the attention map.
 
-## Case mới: RGB + Saturation + Quality
+## RGB + Saturation + Quality variant
 
-`baseline_gap_factorized_k15_rgb_saturation_quality` giữ nguyên RGB+Saturation (4-channel
-first Conv), FPN-only P5→P2, GAP ChannelAttention, P2-only Detect và Factorized TAL
-K15. Khác biệt duy nhất là bật quality head IoU có sẵn: `quality_head=true` và
-`quality_score_mode=cls_mul_q`, nên score suy luận là
-`sigmoid(class_logit) * sigmoid(quality_logit)`. Quality target dùng IoU của box dự
-đoán với GT cho positive assignment và 0 cho background; dùng BCE mặc định với
-`quality_gain=0.5`, không bật hard-negative mining. Input path, backbone, neck,
-augmentation và pretrained remap không thay đổi.
+`baseline_gap_factorized_k15_rgb_saturation_quality` keeps the RGB + Saturation
+input (four-channel first convolution), FPN-only P5→P2, GAP ChannelAttention,
+P2-only Detect head, and Factorized TAL K15. Its only change is enabling the
+existing IoU quality head with `quality_head=true` and
+`quality_score_mode=cls_mul_q`; the inference score is
+`sigmoid(class_logit) * sigmoid(quality_logit)`. The quality target is the IoU
+between predicted and ground-truth boxes for positive assignments and zero for
+background. It uses the default BCE loss with `quality_gain=0.5`; hard-negative
+mining is disabled. The input path, backbone, neck, augmentation, and pretrained
+weight remapping remain unchanged.
 
-## Ba case saturation-guidance mới
+## Saturation-guidance variants
 
-- `baseline_gap_factorized_k15_rgb_saturation_stem`: backbone nhận RGB 3 kênh; saturation
-  đi qua stem CNN nhỏ riêng và được cộng residual vào backbone P2 với `gamma=0`.
-- `baseline_gap_factorized_k15_rgb_saturation_guided_p3_residual`: saturation chỉ tạo gate
-  không gian; nội dung residual đến từ semantic F3 và được cộng vào F2 cuối với `gamma=0`.
-- `baseline_gap_factorized_k15_rgb_saturation_feature_filter`: selector softmax chọn trộn
-  F3/F4 theo từng vị trí, sau đó mask sigmoid lọc context trước khi cộng residual vào F2.
+- `baseline_gap_factorized_k15_rgb_saturation_stem`: the backbone receives
+  three-channel RGB; saturation passes through a separate small CNN stem and is
+  added to backbone P2 as a residual with `gamma=0`.
+- `baseline_gap_factorized_k15_rgb_saturation_guided_p3_residual`: saturation
+  generates only the spatial gate; the residual content comes from semantic F3
+  and is added to the final F2 with `gamma=0`.
+- `baseline_gap_factorized_k15_rgb_saturation_feature_filter`: a softmax
+  selector blends F3/F4 at each spatial position, then a sigmoid mask filters
+  the context before it is added to F2 as a residual.
 
-Cả ba giữ P5/SPPF, FPN-only P5→P2, GAP, Detect P2-only stride 4 và FTAL K15; không
-thêm PAN, ASRM, quality head hay detection scale mới. Các stem/filter đều nằm trên
-đường train và inference, nhưng bắt đầu gần identity nhờ gain học được khởi tạo 0.
+All three preserve P5/SPPF, FPN-only P5→P2, GAP, P2-only Detect at stride 4,
+and FTAL K15. They do not add PAN, ASRM, a quality head, or another detection
+scale. The stems and filters are used during both training and inference, and
+their learned gains are initialized to zero so the modules begin near identity.
 
 ### P2→P3 guidance ablations
 
-- `baseline_gap_factorized_k15_rgb_saturation_filtered_guided_p3_residual`: P2 gốc vẫn
-  đi thẳng đến fusion P2 cuối; một bản P2 đã lọc chỉ tồn tại trong guidance branch,
-  được downsample và gated trước khi residual-add vào P3 với `alpha3=0`.
-- `baseline_gap_factorized_k15_rgb_saturation_dual_gate_p3_residual`: không tạo filtered
-  P2 replacement. Mask `Mf` chọn P2 đáng tin, mask `Mg` kiểm tra tương thích P2/P3;
-  `Mf_down * Mg * P2_down` là residual được thêm vào P3 với `alpha3=0`.
+- `baseline_gap_factorized_k15_rgb_saturation_filtered_guided_p3_residual`: the
+  original P2 still flows directly into the final P2 fusion. A filtered P2 is
+  used only in the guidance branch, where it is downsampled and gated before
+  being added to P3 as a residual with `alpha3=0`.
+- `baseline_gap_factorized_k15_rgb_saturation_dual_gate_p3_residual`: does not
+  create a filtered P2 replacement. Mask `Mf` selects reliable P2 features and
+  mask `Mg` checks P2/P3 compatibility; `Mf_down * Mg * P2_down` is added to P3
+  as a residual with `alpha3=0`.
 
 ### Post-FPN F2 saturation ablations
 
-Ba case sau không sửa P2 backbone. Chúng lấy `F2_base` sau normal FPN P5→P4→P3→P2,
-sau đó residual-add trước GAP/Detect: `stem_f2` thêm trực tiếp saturation stem;
-`guided_p3_f2` dùng F3 làm content với gate từ F2+saturation; `regularized_f2_fusion`
-dùng C_mid nhỏ, GN, depthwise selector và Dropout2d để giới hạn overfit. Mọi gain bắt
-đầu bằng 0 nên `F2_out == F2_base` chính xác tại khởi tạo.
+These three variants do not modify the P2 backbone. They take `F2_base` after
+the standard FPN path P5→P4→P3→P2 and add a residual before GAP/Detect:
+`stem_f2` adds the saturation stem directly; `guided_p3_f2` uses F3 as content
+with a gate generated from F2 and saturation; `regularized_f2_fusion` uses a
+small `C_mid`, GN, a depthwise selector, and Dropout2d to limit overfitting. All
+gains start at zero, so `F2_out == F2_base` exactly at initialization.
